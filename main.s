@@ -45,6 +45,9 @@ TX_B_FULL				EQU		(1 << 5)
 RX_B_FULL				EQU		(1 << 4)
 
 
+            AREA |.data|, DATA, READWRITE
+welcome_msg     DCB     "Welcome to the UART Echo Service! Type anything and it will be echoed back to you.", 0
+
 ; Define the memory area for the code
 ; This specifies that the following section is code, read-only, and should be aligned on a 2-byte boundary
 			AREA |.text|,CODE,READONLY,ALIGN=2
@@ -52,7 +55,9 @@ RX_B_FULL				EQU		(1 << 4)
 			ENTRY ; Entry point for the program
 			EXPORT	__main ; Export the label __main to make it visible outside this file
 
-__main		; __main function: Entry point of the program
+__main	; __main function: Entry point of the program
+			LDR     R0, =welcome_msg
+			BL      print_string
 			; Enable clock to PORTE for PA0/Rx and PA1/Tx
 			LDR		R1, =SYSCTRL_RCGCGPIO
 			LDR		R0, [R1]
@@ -94,7 +99,7 @@ set_gpio	; Subroutine to configure GPIO for UART0 (TX0 and RX0)
 			ORR		R0, R0, #GPIOA_PCTL_CONF
 			STR		R0, [R1]
 			; Return from set_gpio
-			BX			LR
+			BX		LR
 
 set_uart	; Subroutine for UART0 initialization
 			; disable UART0 module, Rx and Tx
@@ -113,7 +118,7 @@ set_uart	; Subroutine for UART0 initialization
 			STR		R0, [R1]
 			; data lenght 8-bit, not parity bit, no FIFO
 			LDR		R1, =UART0_LCRH
-				LDR		R0, [R1]
+			LDR		R0, [R1]
 			ORR		R0, R0, #BAUD_DATA_8BIT
 			STR		R0, [R1]
 			; enable UART0 module, Rx and Tx
@@ -134,12 +139,28 @@ tx_uart
 
 rx_uart
 			LDR		R1, =UART0_FR			; Load UART0 Flag Register address
-		LDR		R0, [R1]				; Load UART0 Flag Register value
+			LDR		R0, [R1]				; Load UART0 Flag Register value
             ANDS	R0, R0, #RX_B_FULL		; Check if Rx buffer is not full
             BNE		rx_uart					; If Rx buffer is full, wait
 			LDR		R1, =UART0_DR
             LDRB	R2, [R1]				; Read the received data
 			BX		LR						; Return from the function
+
+
+; Subroutine to print a string
+; R0 - Address of the string to print
+print_string
+            LDRB    R2, [R0], #1       ; Load the first character of the string and post-increment R0
+print_loop
+            CMP     R1, #0             ; Check for null character
+            BEQ     print_done         ; If null character, return
+            BL      tx_uart            ; Transmit the character (assuming tx_uart is your subroutine for sending a character)
+            LDRB    R2, [R0], #1       ; Load the next character
+            B       print_loop         ; Repeat the loop
+
+print_done
+            BX      LR                 ; Return from the subroutine
+
 
 			ALIGN
 			END
